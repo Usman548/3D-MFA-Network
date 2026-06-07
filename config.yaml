@@ -1,0 +1,51 @@
+# 3D MFA training configuration (Saeed et al., Computers in Biology and Medicine, 2025)
+
+data:
+  train_dir: "data/train"
+  val_dir: "data/val"
+  test_dir: "data/test"
+  image_size: 224
+  depth: 64
+  hu_clamp: [200, 1000]
+  normalize_range: [200, 1000]
+  target_spacing: [1.0, 1.0, 1.0]
+  train_split: 0.8
+
+model:
+  in_channels: 1
+  num_classes: 1
+  encoder_out_channels: 96
+  decoder_base_channels: 32
+  dropout: 0.3
+
+training:
+  epochs: 100
+  batch_size: 16
+  learning_rate: 0.001
+  weight_decay: 0.0
+  num_workers: 2
+  save_dir: "checkpoints"
+  log_dir: "runs"
+  save_every: 25
+  device: "cuda"
+  scheduler:
+    enabled: true
+    patience: 10
+    factor: 0.5
+    min_lr: 0.00001
+
+augmentation:
+  enabled: true
+  rotation_degrees: 15
+  scale_range: [0.9, 1.1]
+  flip: true
+  elastic: true
+
+pruning:
+  enabled: false
+  layer_prune_ratio: 0.2
+  iterative_steps: 2
+  iterative_ratio: 0.1
+  dynamic_prune_ratio: 0.1
+  distill_epochs: 10
+  lambda_distill: 0.5
