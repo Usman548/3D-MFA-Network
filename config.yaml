@@ -49,3 +49,12 @@ pruning:
   dynamic_prune_ratio: 0.1
   distill_epochs: 10
   lambda_distill: 0.5
+
+coordinator:
+  use_llm: true
+  llm_model: "gpt-4o-mini"
+  openai_api_key: null          # or set OPENAI_API_KEY env var
+  openai_base_url: null         # optional OpenAI-compatible endpoint
+  default_checkpoint: "checkpoints/best_model.pth"
+  raw_dir: "raw"
+  output_dir: "data"

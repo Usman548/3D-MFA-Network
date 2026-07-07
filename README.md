@@ -17,6 +17,7 @@ Spine segmentation is challenging due to complex anatomy and imaging variability
 - **FPP** — feature pyramid pooling across multiple resolutions
 - **3D U-Net decoder** — volumetric spine mask prediction
 - **Multi-stage pruning** — optional model compression for low-resource deployment
+- **Imaging coordinator** — LLM-based (or rule-based fallback) planner that orchestrates preprocessing, segmentation, training, evaluation, and pruning tools from natural-language requests
 
 **Paper:** [3D MFA: An automated 3D Multi-Feature Attention based approach for spine segmentation using a multi-stage network pruning](https://doi.org/10.1016/j.compbiomed.2024.109526)  
 *Computers in Biology and Medicine, 2025*
@@ -40,11 +41,87 @@ Spine segmentation is challenging due to complex anatomy and imaging variability
 
 ---
 
+## Imaging Coordinator
+
+An **LLM-based coordinator** plans and executes multi-step imaging workflows. When no API key is configured, a **rule-based fallback** planner handles the same requests using keyword and path matching.
+
+```
+Natural-language request
+        ↓
+  LLM planner (if OPENAI_API_KEY set)
+        ↓ (fallback)
+  Rule-based planner
+        ↓
+  Plan → Executor → Imaging tools
+        ↓
+  JSON execution report
+```
+
+### Available tools
+
+| Tool | Description |
+|------|-------------|
+| `prepare_dataset` | Split raw VerSe CT/seg pairs into train/val/test |
+| `preprocess_ct` | Resample, smooth, clamp HU, resize, and normalize a CT volume |
+| `segment_spine` | Run 3D MFA inference and save a binary mask |
+| `evaluate_model` | Compute Dice, IoU, precision, recall, ASSD, MSSD on a test set |
+| `train_model` | Train the 3D MFA model |
+| `prune_model` | Apply multi-stage network pruning |
+
+### Quick start
+
+List tools:
+
+```bash
+python run_coordinator.py --list-tools
+```
+
+Plan without executing (no API key required):
+
+```bash
+python run_coordinator.py --plan-only --force-rule \
+  "Segment spine from samples/ct.nii.gz using checkpoints/best_model.pth"
+```
+
+Plan and execute (uses LLM when `OPENAI_API_KEY` is set, otherwise rule-based):
+
+```bash
+python run_coordinator.py "Prepare dataset from raw and evaluate on test set"
+```
+
+Force a specific planner:
+
+```bash
+python run_coordinator.py --force-llm "Preprocess ct.nii.gz then segment spine"
+python run_coordinator.py --force-rule "Evaluate checkpoints/best_model.pth on data/test"
+```
+
+Save a JSON report:
+
+```bash
+python run_coordinator.py "Segment spine from ct.nii.gz" --output reports/run.json
+```
+
+### Python API
+
+```python
+from coordinator import ImagingCoordinator
+
+coordinator = ImagingCoordinator(config="config.yaml")
+report = coordinator.run("Segment spine from ct.nii.gz")
+print(report.to_dict())
+```
+
+Set `OPENAI_API_KEY` in your environment (or `coordinator.openai_api_key` in `config.yaml`) to enable LLM planning. Optional: set `OPENAI_BASE_URL` for OpenAI-compatible endpoints.
+
+---
+
 ## Requirements
 
 - Python 3.10+
 - PyTorch 2.0+
 - CUDA-capable GPU (recommended for training)
+- OpenAI-compatible API key (optional, for LLM-based workflow planning)
 
 ```bash
 pip install -r requirements.txt
@@ -88,6 +165,7 @@ python prepare_data.py --raw-dir raw --output-dir data
 ```
 3D-MFA/
 ├── config.yaml
+├── run_coordinator.py       # LLM / rule-based imaging coordinator CLI
 ├── train.py
 ├── predict.py
 ├── evaluate.py
@@ -95,6 +173,12 @@ python prepare_data.py --raw-dir raw --output-dir data
 ├── prepare_data.py
 ├── smoke_test.py
 ├── requirements.txt
+├── coordinator/
+│   ├── coordinator.py       # Main coordinator entry point
+│   ├── llm_planner.py       # OpenAI-compatible LLM planner
+│   ├── rule_planner.py      # Keyword/path fallback planner
+│   ├── executor.py          # Plan step executor
+│   └── tools/               # Imaging tool registry and implementations
 ├── models/
 │   ├── blocks.py            # RCBAM, FPP, ASPP, 3D blocks
 │   ├── mobilenet_encoder.py # MobileNetV3 encoder
@@ -185,6 +269,16 @@ Key hyperparameters from the paper (`config.yaml`):
 | `dropout` | 0.3 | Dropout regularization |
 
 Reduce `data.depth` or `data.image_size` if you run out of GPU memory.
+
+### Coordinator settings
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `coordinator.use_llm` | `true` | Attempt LLM planning when an API key is available |
+| `coordinator.llm_model` | `gpt-4o-mini` | Model for workflow planning |
+| `coordinator.default_checkpoint` | `checkpoints/best_model.pth` | Default model checkpoint for segmentation/evaluation |
+| `coordinator.raw_dir` | `raw` | Default raw dataset directory |
+| `coordinator.output_dir` | `data` | Default prepared dataset root |
 
 ---
 
